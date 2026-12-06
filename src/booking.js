@@ -1,3 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { selectConsultant } from './consultants.js';
+
+const consultants = JSON.parse(
+  readFileSync(join(import.meta.dirname, '..', 'consultants.json'), 'utf8'),
+);
+
 const jsonResponse = (statusCode, body) => ({
   statusCode,
   headers: {
@@ -104,5 +112,11 @@ export const processBookingRequest = (event) => {
     return jsonResponse(400, { errors });
   }
 
-  return jsonResponse(200, booking);
+  const consultant = selectConsultant(consultants, booking.topic);
+
+  if (consultant === null) {
+    return jsonResponse(422, { errors: ['topic: нет консультанта по этой теме'] });
+  }
+
+  return jsonResponse(200, { ...booking, consultant });
 };
