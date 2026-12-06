@@ -1,10 +1,13 @@
-.PHONY: install lint deploy
+.PHONY: install lint test deploy
 
 install:
 	npm ci
 
 lint:
 	npm run lint
+
+test:
+	npm test
 
 deploy:
 	rm -f function.zip
