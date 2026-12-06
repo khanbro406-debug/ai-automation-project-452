@@ -1,0 +1,108 @@
+const jsonResponse = (statusCode, body) => ({
+  statusCode,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify(body),
+});
+
+const isValidTime = (time) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|([+-])(\d{2}):(\d{2}))$/.exec(time);
+
+  if (!match || Number.isNaN(Date.parse(time))) {
+    return false;
+  }
+
+  const [, year, month, day, hours, minutes, seconds, , , offsetHours, offsetMinutes] = match;
+  const date = new Date(0);
+  date.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+
+  if (
+    date.getUTCFullYear() !== Number(year)
+    || date.getUTCMonth() !== Number(month) - 1
+    || date.getUTCDate() !== Number(day)
+    || Number(hours) > 23
+    || Number(minutes) > 59
+    || Number(seconds) > 59
+  ) {
+    return false;
+  }
+
+  if (offsetHours !== undefined) {
+    const hourOffset = Number(offsetHours);
+    const minuteOffset = Number(offsetMinutes);
+
+    return hourOffset <= 14
+      && minuteOffset <= 59
+      && (hourOffset < 14 || minuteOffset === 0);
+  }
+
+  return true;
+};
+
+const validateBooking = (booking) => {
+  const errors = [];
+
+  if (typeof booking.name !== 'string' || booking.name.trim() === '') {
+    errors.push('name: укажите имя');
+  }
+
+  if (
+    typeof booking.email !== 'string'
+    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.email.trim())
+  ) {
+    errors.push('email: укажите корректный адрес почты');
+  }
+
+  if (typeof booking.topic !== 'string' || booking.topic.trim() === '') {
+    errors.push('topic: укажите тему');
+  }
+
+  if (typeof booking.time !== 'string' || !isValidTime(booking.time)) {
+    errors.push('time: укажите время в формате 2026-11-05T12:00:00+03:00');
+  }
+
+  return errors;
+};
+
+const parseBody = (event) => {
+  if (event.body === undefined || event.body === '') {
+    return {};
+  }
+
+  if (typeof event.body !== 'string') {
+    throw new TypeError('Тело запроса должно быть строкой');
+  }
+
+  const body = event.isBase64Encoded
+    ? Buffer.from(event.body, 'base64').toString('utf8')
+    : event.body;
+
+  return JSON.parse(body);
+};
+
+export const processBookingRequest = (event) => {
+  if (event.httpMethod !== 'POST') {
+    return jsonResponse(405, { errors: ['method: поддерживается только POST'] });
+  }
+
+  let booking;
+
+  try {
+    booking = parseBody(event);
+  } catch {
+    return jsonResponse(400, { errors: ['body: укажите корректный JSON'] });
+  }
+
+  if (booking === null || typeof booking !== 'object' || Array.isArray(booking)) {
+    booking = {};
+  }
+
+  const errors = validateBooking(booking);
+
+  if (errors.length > 0) {
+    return jsonResponse(400, { errors });
+  }
+
+  return jsonResponse(200, booking);
+};
