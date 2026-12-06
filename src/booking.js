@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { getConsultationEnd, validateConsultationTime } from './consultation-time.js';
 import { selectConsultant } from './consultants.js';
 
 const consultants = JSON.parse(
@@ -112,11 +113,22 @@ export const processBookingRequest = (event) => {
     return jsonResponse(400, { errors });
   }
 
+  const start = new Date(booking.time);
+  const timeError = validateConsultationTime(start, new Date());
+
+  if (timeError !== null) {
+    return jsonResponse(422, { errors: [`time: ${timeError}`] });
+  }
+
   const consultant = selectConsultant(consultants, booking.topic);
 
   if (consultant === null) {
     return jsonResponse(422, { errors: ['topic: нет консультанта по этой теме'] });
   }
 
-  return jsonResponse(200, { ...booking, consultant });
+  return jsonResponse(201, {
+    consultant: consultant.name,
+    start: start.toISOString(),
+    end: getConsultationEnd(start).toISOString(),
+  });
 };
