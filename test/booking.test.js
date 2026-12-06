@@ -24,6 +24,7 @@ describe('booking request parsing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-04T06:00:00Z'));
+    process.env.ALLOWED_ORIGIN = 'https://hexlet-components.github.io';
     vi.clearAllMocks();
   });
 
@@ -35,6 +36,25 @@ describe('booking request parsing', () => {
     const response = await handler({ httpMethod: 'GET' });
 
     expect(response.statusCode).toBe(405);
+    expect(response.headers['Access-Control-Allow-Origin']).toBe(process.env.ALLOWED_ORIGIN);
+    expect(sendCalendarEvent).not.toHaveBeenCalled();
+
+    process.env.ALLOWED_ORIGIN = 'https://another-origin.example';
+    const nextResponse = await handler({ httpMethod: 'GET' });
+
+    expect(nextResponse.headers['Access-Control-Allow-Origin']).toBe('https://another-origin.example');
+  });
+
+  it('отвечает на preflight-запрос и разрешает origin сайта', async () => {
+    const response = await handler({ httpMethod: 'OPTIONS' });
+
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe('');
+    expect(response.headers).toEqual({
+      'Access-Control-Allow-Origin': 'https://hexlet-components.github.io',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    });
     expect(sendCalendarEvent).not.toHaveBeenCalled();
   });
 
@@ -43,6 +63,7 @@ describe('booking request parsing', () => {
 
     expect(response.statusCode).toBe(400);
     expect(JSON.parse(response.body).errors).toHaveLength(4);
+    expect(response.headers['Access-Control-Allow-Origin']).toBe(process.env.ALLOWED_ORIGIN);
     expect(sendCalendarEvent).not.toHaveBeenCalled();
   });
 
@@ -58,6 +79,7 @@ describe('booking request parsing', () => {
     const response = await post(body, true);
 
     expect(response.statusCode).toBe(201);
+    expect(response.headers['Access-Control-Allow-Origin']).toBe(process.env.ALLOWED_ORIGIN);
     expect(sendCalendarEvent).toHaveBeenCalledOnce();
     expect(sendCalendarEvent.mock.calls[0][0].booking).toEqual(booking);
   });
