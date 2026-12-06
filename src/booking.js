@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { sendCalendarEvent } from './calendar.js';
 import { getConsultationEnd, validateConsultationTime } from './consultation-time.js';
 import { selectConsultant } from './consultants.js';
 
@@ -90,7 +91,7 @@ const parseBody = (event) => {
   return JSON.parse(body);
 };
 
-export const processBookingRequest = (event) => {
+export const processBookingRequest = async (event) => {
   if (event.httpMethod !== 'POST') {
     return jsonResponse(405, { errors: ['method: поддерживается только POST'] });
   }
@@ -126,9 +127,29 @@ export const processBookingRequest = (event) => {
     return jsonResponse(422, { errors: ['topic: нет консультанта по этой теме'] });
   }
 
+  const calendarUrl = process.env.CALDAV_URL;
+  const calendarUser = process.env.CALDAV_USER;
+  const calendarPassword = process.env.CALDAV_PASSWORD;
+  const end = getConsultationEnd(start);
+
+  try {
+    await sendCalendarEvent({
+      booking,
+      consultant,
+      start,
+      end,
+      calendarUrl,
+      calendarUser,
+      calendarPassword,
+    });
+  } catch (error) {
+    console.error('Failed to create calendar event:', error);
+    return jsonResponse(502, { errors: ['Не удалось создать событие в календаре'] });
+  }
+
   return jsonResponse(201, {
     consultant: consultant.name,
     start: start.toISOString(),
-    end: getConsultationEnd(start).toISOString(),
+    end: end.toISOString(),
   });
 };
